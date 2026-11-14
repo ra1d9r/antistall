@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { boot, lobby, runBreak, runFocus } from './helpers.js';
+import { boot, lobby, runFocus } from './helpers.js';
 
 /** Победа команды в этапе TD (так её фиксирует сервис Tower Defense). */
 function win(w, L, team, stageId, users) {
@@ -22,7 +22,7 @@ describe('командное испытание и Road Map', () => {
     assert.equal(road.completed, false);
     assert.equal(road.nodes[0].status, 'current');
 
-    // цикл 1: Аня сдаётся → её вклада нет, но двое из трёх отфокусировались → команда делает шаг
+    // цикл 1: Аня уходит досрочно → очко не засчитывается, вклад только у двоих
     await lotti.post(L.path('/start'));
     await w.advance(60_000, L.users);
     await anya.post(L.path('/session/abort'));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FakeClock } from '../src/clock.js';
-import { boot, lobby, runBreak, runFocus, tmpDbPath } from './helpers.js';
+import { boot, lobby, runFocus, tmpDbPath } from './helpers.js';
 
 const ledger = async (u) => (await u.get('/api/users/me/transactions?limit=200')).body.transactions;
 const kinds = async (u, kind) => (await ledger(u)).filter((t) => t.kind === kind);
@@ -55,7 +55,7 @@ describe('командный режим Team A / Team B', () => {
       const [lotti, anya, boris] = L.users;
       await lotti.post(L.path('/start'));
       await w.advance(60_000, L.users);
-      await boris.post(L.path('/session/abort')); // Боря сдаётся — в A качественно 1 из 2 (половина), в B 1 из 1: обе делают шаг
+      await boris.post(L.path('/session/abort')); // Боря выходит — команда A получает 1 очко, B — 1
       await w.advance(25 * 60_000, L.users);
 
       const a = await road(L, lotti), b = await road(L, anya);
@@ -81,7 +81,7 @@ describe('командный режим Team A / Team B', () => {
       b2 = await road(L, anya);
       assert.equal(b2.nodes.find((n) => n.id === 'forest').reachedAt > 0, true, 'этап B фиксируется отдельно');
       // награды за этап: каждая команда получает свою один раз, ключи разные
-      assert.equal((await kinds(anya, 'team_node')).length, 2);
+      assert.equal((await kinds(anya, 'team_node')).length, 1);
       assert.equal((await kinds(lotti, 'team_node')).length, 1);
       assert.notEqual((await kinds(anya, 'team_node'))[0].key, (await kinds(lotti, 'team_node'))[0].key);
       a2 = await road(L, lotti);

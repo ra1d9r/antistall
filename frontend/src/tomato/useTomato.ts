@@ -22,16 +22,6 @@ const store = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** idle — нет комнаты; connecting — первое подключение; online; reconnecting — связь потеряна; offline — нет сети */
-/** Границы ввода длительностей, секунды (GET /api/config → pomodoro). */
-export interface TimerLimits {
-  focusSeconds: [number, number];
-  breakSeconds: [number, number];
-  cycles: [number, number];
-  demoFocusSeconds: [number, number];
-  demoBreakSeconds: [number, number];
-}
-export const DEFAULT_LIMITS: TimerLimits = { focusSeconds: [60, 86_400], breakSeconds: [10, 7_200], cycles: [1, 12], demoFocusSeconds: [5, 600], demoBreakSeconds: [10, 300] };
-
 export type Conn = "idle" | "connecting" | "online" | "reconnecting" | "offline";
 export interface Toast { id: number; text: string; tone: "info" | "reward" | "warning" | "error" }
 
@@ -115,8 +105,6 @@ export function useTomato(initialCode?: string) {
   const [boostPct, setBoostPct] = useState(25); // бонус к XP от помощи — актуальный приходит из /api/config
   // правила шуток для подсказки в «Друзьях»; в демо-комнатах свой, короткий кулдаун
   const [prankRules, setPrankRules] = useState({ cooldownMs: 20_000, demoCooldownMs: 20_000, maxPerBreak: 3 });
-  // Границы длительностей (вводит пользователь, сервер проверяет); актуальные приходят из /api/config
-  const [limits, setLimits] = useState<TimerLimits>(DEFAULT_LIMITS);
   const [user, setUser] = useState<Me | null>(null);
   const [name, setName] = useState(store.get(NAME_KEY) ?? "");
   const [roomId, setRoomId] = useState<string | null>(null);
@@ -219,9 +207,7 @@ export function useTomato(initialCode?: string) {
         }
         client.config().then((c) => {
           if (cancelled) return;
-          const cfg = c as { social?: { shield?: { cost?: number }; boost?: { xpBonusPct?: number }; prankRules?: { cooldownMs?: number; demoCooldownMs?: number; maxPerBreak?: number } }; presence?: { graceMs?: number }; pomodoro?: Partial<TimerLimits> };
-          const pom = cfg.pomodoro;
-          if (pom && Array.isArray(pom.focusSeconds) && Array.isArray(pom.breakSeconds)) setLimits((l) => ({ ...l, ...pom }));
+          const cfg = c as { social?: { shield?: { cost?: number }; boost?: { xpBonusPct?: number }; prankRules?: { cooldownMs?: number; demoCooldownMs?: number; maxPerBreak?: number } }; presence?: { graceMs?: number } };
           if (typeof cfg.social?.shield?.cost === "number") setShieldCost(cfg.social.shield.cost);
           if (typeof cfg.social?.boost?.xpBonusPct === "number") setBoostPct(cfg.social.boost.xpBonusPct);
           const pr = cfg.social?.prankRules;
@@ -369,9 +355,9 @@ export function useTomato(initialCode?: string) {
         if (d.connection) setSnapshot((s) => s && { ...s, members: s.members.map((m) => (m.userId === d.userId ? { ...m, connection: d.connection! } : m)) });
       }
       if (ev.type === "help_applied" || ev.type === "prank_applied") {
-        const d = ev.data as { actionId: number; type: SocialAction["type"]; from: string; to: string; team?: string | null; blocked?: boolean; at: number; effectEndsAt?: number | null };
+        const d = ev.data as { actionId: number; type: SocialAction["type"]; from: string; to: string; blocked?: boolean; at: number; effectEndsAt?: number | null };
         const item: SocialAction = {
-          id: d.actionId, kind: ev.type === "help_applied" ? "help" : "prank", type: d.type, fromUserId: d.from, toUserId: d.to, toTeam: d.team ?? null,
+          id: d.actionId, kind: ev.type === "help_applied" ? "help" : "prank", type: d.type, fromUserId: d.from, toUserId: d.to,
           status: d.blocked ? "blocked" : "applied", at: d.at, effectEndsAt: d.effectEndsAt ?? null,
         };
         setFeed((f) => [item, ...f.filter((x) => x.id !== item.id)].slice(0, 30));
@@ -546,18 +532,6 @@ export function useTomato(initialCode?: string) {
     if (!r) apply(!on);
     return Boolean(r);
   }, [call]);
-
-  // Качество фокуса: пока идёт своя сессия, сообщаем серверу об уходе со вкладки и возврате.
-  // Это может только снизить качество (обрывы связи сервер видит сам), поэтому подмена клиента ничего не даёт.
-  const focusing = snapshot?.me?.status === "focusing";
-  useEffect(() => {
-    if (!focusing || !rid || typeof document === "undefined") return;
-    const send = (state: "away" | "back") => { client.reportAttention(rid, state).catch(() => undefined); };
-    const onVis = () => send(document.visibilityState === "hidden" ? "away" : "back");
-    if (document.visibilityState === "hidden") send("away");
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, [focusing, rid]);
 
   return {
     boot, serverOk, demoMode, graceSec, shieldCost, boostPct, prankRules, user, name, setName, snapshot, conn, busy, toasts, disconnectedFor, remainingMs, socket, feed, serverNow,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FakeClock } from '../src/clock.js';
-import { boot, lobby, runBreak, runFocus, tmpDbPath } from './helpers.js';
+import { boot, lobby, runFocus, tmpDbPath } from './helpers.js';
 
 const ledger = async (u) => (await u.get('/api/users/me/transactions?limit=200')).body.transactions;
 const roadOf = async (L, u = L.host) => (await u.get(L.path('/roadmap'))).body;
@@ -32,8 +32,7 @@ describe('Road Map: узлы открывают победы в Tower Defense', 
       assert.deepEqual(road.nodes.slice(1).map((n) => [n.challenge.kind, n.challenge.stageId]),
         [['td_stage_win', 'camp'], ['td_stage_win', 'forest'], ['td_stage_win', 'bridge']]);
       assert.equal(road.nodes[1].reward.coins, 10);
-      assert.equal(road.nodes[4].id, 'fortress');
-      assert.equal(road.nodes[4].reward.xp, 150, 'за финальный узел — командная награда');
+      assert.equal(road.nodes[3].reward.xp, 150, 'за финальный узел — командная награда');
 
       // фокус-сессия: очки вклада и монеты в казну, но карта стоит на месте
       await runFocus(w, L);
@@ -145,26 +144,7 @@ describe('Road Map: узлы открывают победы в Tower Defense', 
       win(w, L, 'shared', 'forest', [boris]);
       const keys = (await ledger(boris)).filter((t) => t.kind === 'team_node').map((t) => t.key);
       assert.equal(keys.length, 1);
-      assert.ok(keys[0].endsWith(':stop-2'), keys[0]);
-    } finally { await w.close(); }
-  });
-
-  test('команда не делает шаг, если качественно отфокусировалось меньше половины', async () => {
-    const w = await boot();
-    try {
-      const L = await lobby(w, ['Лотти', 'Аня', 'Боря']);
-      const events = [];
-      w.app.db.sink = (evs) => events.push(...evs);
-      await L.host.post(L.path('/start'));
-      await w.advance(60_000, L.users);
-      for (const u of L.rest) await u.post(L.path('/session/abort')); // двое сдались
-      await w.advance(25 * 60_000, L.users);
-      const road = await roadOf(L);
-      assert.equal(road.points, 0);
-      assert.equal(road.positionNodeId, 'camp');
-      const scored = events.find((e) => e.type === 'cycle_scored');
-      assert.deepEqual(scored.data.teams, [{ team: 'shared', participants: 3, focused: 1, advanced: false }]);
-      assert.equal((await ledger(L.host)).filter((t) => t.kind === 'team_node').length, 0);
+      assert.ok(keys[0].endsWith(':bridge'), keys[0]);
     } finally { await w.close(); }
   });
 
@@ -178,10 +158,10 @@ describe('Road Map: узлы открывают победы в Tower Defense', 
       await c.wait((m) => m.type === 'room_state');
       win(w, L, 'shared', 'camp');
       const reached = await c.wait((m) => m.type === 'node_reached');
-      assert.equal(reached.data.nodeId, 'stop-1');
+      assert.equal(reached.data.nodeId, 'forest');
       assert.equal(reached.data.reward.coins, 10);
       const upd = await c.wait((m) => m.type === 'roadmap_updated');
-      assert.equal(upd.data.positionNodeId, 'stop-1');
+      assert.equal(upd.data.positionNodeId, 'forest');
       c.close();
     } finally { await w.close(); }
   });

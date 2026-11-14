@@ -29,10 +29,11 @@ describe('синхронизированный Pomodoro', () => {
 
     await w.advance(5 * 60_000, L.users);
     v = (await L.host.get(L.path())).body.room;
-    // после Break следующий цикл плана начинается сам — перерыв не ведёт «в никуда»
-    assert.equal(v.phase, 'focus');
-    assert.equal(v.cycleNo, 2);
-    assert.equal((await L.host.post(L.path('/start'))).body.error.code, 'WRONG_PHASE', 'второй старт не нужен');
+    assert.equal(v.phase, 'waiting');
+    // «после Break можно начать следующий цикл»
+    const next = await L.host.post(L.path('/start'));
+    assert.equal(next.body.room.phase, 'focus');
+    assert.equal(next.body.room.cycleNo, 2);
   });
 
   test('фаза определяется метками времени, даже если тик не вызывался (ленивое догоняние)', async () => {
@@ -118,6 +119,6 @@ describe('синхронизированный Pomodoro', () => {
     await late.post('/api/rooms/join', { code: L.room.code });
     await w.advance(25 * 60_000 + 1000, [L.host, late]);
     assert.equal((await late.progress()).xp, 0);
-    assert.equal((await L.host.progress()).xp, 125); // 100 за фокус + 25 за остановку карты
+    assert.equal((await L.host.progress()).xp, 100);
   });
 });

@@ -124,7 +124,7 @@ export const TD = {
       waves: [{ at: 2, groups: [{ type: 'runner', count: 4, gap: 2.2 }] }, { at: 16, groups: [{ type: 'grunt', count: 3, gap: 3 }] }],
     },
     {
-      id: 'forest', node: 'forest', title: 'Первая засада', hpScale: 1.5, reward: { xp: 20, coins: 12 },
+      id: 'forest', node: 'forest', title: 'Оборона Леса знаний', hpScale: 1.5, reward: { xp: 20, coins: 12 },
       waves: [
         { at: 2, groups: [{ type: 'runner', count: 6, gap: 1.8 }] },
         { at: 18, groups: [{ type: 'grunt', count: 5, gap: 2.4 }] },
@@ -132,7 +132,7 @@ export const TD = {
       ],
     },
     {
-      id: 'bridge', node: 'bridge', title: 'Оборона перевала', hpScale: 2.4, reward: { xp: 30, coins: 18 },
+      id: 'bridge', node: 'bridge', title: 'Оборона Моста дедлайнов', hpScale: 2.4, reward: { xp: 30, coins: 18 },
       waves: [
         { at: 2, groups: [{ type: 'grunt', count: 6, gap: 2 }] },
         { at: 20, groups: [{ type: 'tank', count: 2, gap: 5 }, { type: 'runner', count: 6, gap: 1.4, delay: 2 }] },

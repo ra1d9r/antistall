@@ -65,26 +65,13 @@ export function createGame(ctx) {
     );
   }
 
-  /**
-   * Качество фокуса: доля сессии, когда участник был на месте (вкладка открыта и в сети).
-   * Отлучки сервер копит сам: обрыв связи видит по присутствию, уход со вкладки сообщает клиент.
-   * Клиент может только СНИЗИТЬ своё качество — повысить его подменой данных нельзя.
-   */
-  function sessionQuality(session, endAt) {
-    const durMs = Math.max(1, Math.min(endAt, session.scheduled_end_at) - session.started_at);
-    const openAway = session.away_since !== null && session.away_since !== undefined ? Math.max(0, endAt - Math.max(session.away_since, session.started_at)) : 0;
-    const awayMs = Math.min(durMs, (session.away_ms ?? 0) + openAway);
-    return { quality: Math.round(Math.max(0, Math.min(1, 1 - awayMs / durMs)) * 100) / 100, awayMs };
-  }
-
   /** Сервер завершает сессию сам по часовым отметкам. Возвращает итог для события session_completed. */
   function completeSession(room, session, endAt) {
     const factor = room.demo
       ? 1
       : Math.min(eco.maxRewardFactor, Math.max(eco.minRewardFactor, room.focus_sec / (eco.standardFocusMinutes * 60)));
-    const { quality, awayMs } = sessionQuality(session, endAt);
-    let xp = Math.round(eco.xpPerSession * factor * quality);
-    const coins = Math.round(eco.coinsPerSession * factor * quality);
+    let xp = Math.round(eco.xpPerSession * factor);
+    const coins = Math.round(eco.coinsPerSession * factor);
 
     const rewardedToday = db.get(
       'SELECT COUNT(*) c FROM focus_sessions WHERE user_id = ? AND rewarded = 1 AND ended_at > ?',
@@ -95,7 +82,7 @@ export function createGame(ctx) {
 
     let boostPct = 0;
     let granted = false;
-    if (!capped && xp + coins > 0) {
+    if (!capped) {
       const boost = activeBoost(session.user_id, endAt);
       if (boost) {
         const aura = upgradeLevel(boost.source_user_id, 'team_aura');
@@ -104,20 +91,16 @@ export function createGame(ctx) {
         db.run('UPDATE user_effects SET consumed_at = ? WHERE id = ?', endAt, boost.id);
       }
       granted = grant(session.user_id, `focus:${session.id}`, 'focus_session', { xp, coins }, {
-        roomId: room.id, sessionId: session.id, boostPct, quality,
+        roomId: room.id, sessionId: session.id, boostPct,
       }).granted;
     }
     // Те же монеты — в общую казну команды игрока (Tower Defense); личные монеты остаются для магазина улучшений
     if (granted && coins > 0) creditTreasury(room.id, teamOfMember(room, session.user_id), coins);
     db.run(
-      `UPDATE focus_sessions SET status = 'completed', ended_at = ?, end_reason = ?, rewarded = ?, xp_awarded = ?, coins_awarded = ?,
-         quality = ?, away_ms = ?, away_since = NULL, away_kind = NULL WHERE id = ? AND status = 'active'`,
-      endAt, capped ? 'daily_cap' : 'finished', granted ? 1 : 0, granted ? xp : 0, granted ? coins : 0, quality, awayMs, session.id,
+      `UPDATE focus_sessions SET status = 'completed', ended_at = ?, end_reason = ?, rewarded = ?, xp_awarded = ?, coins_awarded = ? WHERE id = ? AND status = 'active'`,
+      endAt, capped ? 'daily_cap' : 'finished', granted ? 1 : 0, granted ? xp : 0, granted ? coins : 0, session.id,
     );
-    const summary = {
-      sessionId: session.id, roomId: room.id, status: 'completed', rewarded: granted, capped, xp: granted ? xp : 0, coins: granted ? coins : 0, boostPct,
-      quality, awaySec: Math.round(awayMs / 1000), countsForTeam: quality >= eco.quality.teamMin,
-    };
+    const summary = { sessionId: session.id, roomId: room.id, status: 'completed', rewarded: granted, capped, xp: granted ? xp : 0, coins: granted ? coins : 0, boostPct };
     db.emit({ scope: 'user', userId: session.user_id, type: 'session_completed', data: summary });
     return summary;
   }
@@ -282,8 +265,7 @@ export function createGame(ctx) {
    * points — прогресс по карте (победы в TD, 0…goal); focusPoints — очки вклада за фокус-сессии; treasuryCoins — казна.
    */
   function roadmapView(roomId, viewerId = null) {
-    const room = roomRow(roomId);
-    const map = mapOf(room);
+    const room = db.get('SELECT mode FROM rooms WHERE id = ?', roomId) ?? { mode: 'shared' };
     const keys = teamKeysOf(room);
     const viewerTeam = viewerId ? db.get('SELECT team_key FROM room_members WHERE room_id = ? AND user_id = ? AND left_at IS NULL', roomId, viewerId)?.team_key : null;
     const teamKey = room.mode === 'teams' ? (keys.includes(viewerTeam) ? viewerTeam : 'A') : 'shared';
@@ -322,8 +304,8 @@ export function createGame(ctx) {
        WHERE c.room_id = ? ORDER BY c.points DESC, u.name`, roomId,
     );
     return {
-      roadmapId: map.id,
-      title: map.title,
+      roadmapId: ROADMAP.id,
+      title: ROADMAP.title,
       mode: room.mode,
       teamKey,
       points: me.points,
@@ -347,7 +329,7 @@ export function createGame(ctx) {
         };
       }),
       nodes,
-      edges: map.edges,
+      edges: ROADMAP.edges,
       contributions: room.mode === 'teams' ? contributions : contributions.map(({ team, ...c }) => c), // eslint-disable-line no-unused-vars
     };
   }

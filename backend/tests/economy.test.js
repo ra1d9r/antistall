@@ -185,8 +185,7 @@ describe('игровая экономика и защита от накрутк�
         await runFocus(w2, L);
         await w2.advance(5 * 60_000, L.users);
       }
-      // четвёртый фокус плана уже стартовал сам после перерыва — смотрим только завершённые
-      const sessions = (await L.host.get('/api/users/me/sessions')).body.sessions.filter((s) => s.status !== 'active');
+      const sessions = (await L.host.get('/api/users/me/sessions')).body.sessions;
       assert.deepEqual(sessions.map((s) => s.rewarded), [false, true, true]);
       assert.equal(sessions[0].endReason, 'daily_cap');
       assert.equal((await L.host.progress()).xp, 200); // 2 награждённые сессии
