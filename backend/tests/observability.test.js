@@ -81,3 +81,18 @@ describe('наблюдаемость', () => {
     assert.match(text, /x_seconds_count\{route="\/a"\} 2/);
   });
 });
+
+test('новые гости: не больше guestsPerMinute в минуту с одного адреса (за прокси — последний X-Forwarded-For)', async () => {
+  const w = await boot({ config: { guestsPerMinute: 2 } });
+  try {
+    const make = (xff) => fetch(`${w.url}/api/users`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff }, body: JSON.stringify({ name: 'Гость' }) });
+    assert.equal((await make('1.1.1.1, 10.0.0.1')).status, 201);
+    assert.equal((await make('9.9.9.9, 10.0.0.1')).status, 201); // первый адрес подменён клиентом — считается последний
+    const third = await make('10.0.0.1');
+    assert.equal(third.status, 429);
+    assert.equal((await third.json()).error.code, 'RATE_LIMITED');
+    assert.equal((await make('10.0.0.2')).status, 201, 'другой адрес — свой лимит');
+    // локально без прокси (тесты, разработка) лимит не мешает
+    for (let i = 0; i < 4; i++) assert.equal((await w.call('POST', '/api/users', { name: `Локальный ${i}` })).status, 201);
+  } finally { await w.close(); }
+});

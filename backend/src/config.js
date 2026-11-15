@@ -22,6 +22,8 @@ export function loadConfig(env = process.env, overrides = {}, argv = []) {
     metricsToken: env.TOMATO_METRICS_TOKEN || null,
     /** Приём ошибок из браузера (POST /api/client-errors): не больше N в минуту с одного адреса. */
     clientErrorsPerMinute: 20,
+    /** Новые гости (POST /api/users): не больше N в минуту с одного адреса — против массовой регистрации скриптом. */
+    guestsPerMinute: 20,
     /** Логи в Sage (Spirit): адрес Logs Collector группы и сервисный токен. Оба пустые — отправки нет. */
     sageLogsUrl: env.SAGE_LOGS_URL || null,
     sageToken: env.SAGE_TOKEN || null,
