@@ -45,6 +45,27 @@ export function createApp({ config = loadConfig(), clock = systemClock } = {}) {
     log('error', `${source}_error`, { ...fields, error: err?.message ?? String(err), stack: err?.stack });
   };
   const clientErrorsByIp = new Map(); // ip -> { n, until }
+  const guestsByIp = new Map(); // ip -> { n, until }
+  /**
+   * Адрес клиента. За Caddy — последний адрес в X-Forwarded-For (его дописывает сам Caddy, подделать нельзя);
+   * без прокси — адрес сокета. null — локальный запрос без прокси (тесты, разработка): лимиты по адресу не применяются.
+   */
+  const clientIp = (req) => {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (xff.length) return xff[xff.length - 1];
+    const ip = req.socket.remoteAddress || '';
+    return /^(127\.|::1$|::ffff:127\.)/.test(ip) ? null : ip;
+  };
+  /** Окно в минуту на адрес: true — лимит исчерпан. */
+  const overLimit = (map, ip, limit) => {
+    if (!ip) return false;
+    const t = Date.now();
+    const slot = map.get(ip);
+    if (slot && slot.until > t && slot.n >= limit) return true;
+    if (map.size > 5000) map.clear(); // защита памяти
+    map.set(ip, slot && slot.until > t ? { n: slot.n + 1, until: slot.until } : { n: 1, until: t + 60_000 });
+    return false;
+  };
   const ctx = { db, clock, config };
   const game = createGame(ctx);
   const users = createUsersService(ctx, game);
@@ -112,6 +133,9 @@ export function createApp({ config = loadConfig(), clock = systemClock } = {}) {
       if (serveStatic && (req.method === 'GET' || req.method === 'HEAD') && !isApiPath(url.pathname)) {
         return await serveStatic(req, res, url.pathname);
       }
+      if (url.pathname === '/api/users' && req.method === 'POST' && overLimit(guestsByIp, clientIp(req), config.guestsPerMinute)) {
+        return sendJson(res, 429, { error: { code: 'RATE_LIMITED', message: 'Слишком много новых профилей с этого адреса — попробуйте через минуту' } });
+      }
       const { route, params } = router.match(req.method, url.pathname);
       matched = route;
       let user = null;
@@ -161,7 +185,7 @@ export function createApp({ config = loadConfig(), clock = systemClock } = {}) {
 
   /** POST /api/client-errors — ошибка из браузера (window.onerror, React). Лимит на адрес, поля обрезаются. */
   async function acceptClientError(req, res) {
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
+    const ip = clientIp(req) ?? 'local'; // последний адрес из X-Forwarded-For — его ставит Caddy, клиент подменить не может
     const t = Date.now();
     const slot = clientErrorsByIp.get(ip);
     if (slot && slot.until > t && slot.n >= config.clientErrorsPerMinute) {

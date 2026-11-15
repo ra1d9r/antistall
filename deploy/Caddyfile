@@ -5,10 +5,28 @@
 
 {$SITE_DOMAIN} {
 	encode zstd gzip
+	# заголовки безопасности: HTTPS навсегда, без встраивания в чужие страницы, без утечки адреса, микрофон только себе
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+		-Server
+	}
 	reverse_proxy app:3000
 }
 
 {$SITE_DOMAIN}:8081 {
 	encode zstd gzip
+	# заголовки безопасности: HTTPS навсегда, без встраивания в чужие страницы, без утечки адреса, микрофон только себе
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+		-Server
+	}
 	reverse_proxy demo:3000
 }

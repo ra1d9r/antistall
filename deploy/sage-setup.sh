@@ -27,7 +27,7 @@ call POST /System "{\"systemName\":\"$SYSTEM\",\"groupName\":\"$GROUP\",\"metric
 for pair in prod:443 demo:8081; do
   env=${pair%%:*}; port=${pair##*:}
   call POST /ScraperTarget/collection "{\"targetCollectionName\":\"${SYSTEM}_${env}\",\"groupName\":\"$GROUP\",\"systemName\":\"$SYSTEM\",\"envName\":\"$env\",\"metricsPath\":\"/api/metrics\",\"params\":{\"format\":\"prometheus\",\"mode\":\"http\"},\"port\":$port,\"scheme\":\"https\",\"enableFullHostName\":true}" || ok=1
-  call POST /ScraperTarget "{\"host\":\"$HOST\",\"targetCollectionName\":\"${SYSTEM}_${env}\",\"groupName\":\"$GROUP\",\"systemName\":\"$SYSTEM\",\"envName\":\"$env\",\"dataCenterName\":\"ru-7\",\"clusterName\":\"vm\"}" || ok=1
+  call POST /ScraperTarget "{\"host\":\"$HOST\",\"targetCollectionName\":\"${SYSTEM}_${env}\",\"groupName\":\"$GROUP\",\"systemName\":\"$SYSTEM\",\"envName\":\"$env\",\"dataCenterName\":\"ru-7\",\"clusterName\":\"ru-7\"}" || ok=1
 done
 
 echo
